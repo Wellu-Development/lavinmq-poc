@@ -1,0 +1,15 @@
+services:
+  lavinmq:
+    image: cloudamqp/lavinmq:2.5.2
+    container_name: lavinmq
+    ports:
+      - "5672:5672" # AMQP port for clients
+      - "15672:15672" # Management UI
+    environment:
+      - LAVINMQ_DEFAULT_USER=${LAVINMQ_USER}
+      - LAVINMQ_DEFAULT_PASS=${LAVINMQ_PASS}
+    volumes:
+      - lavinmq_data:/var/lib/lavinmq
+
+volumes:
+  lavinmq_data:

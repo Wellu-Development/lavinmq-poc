@@ -1,0 +1,19 @@
+{
+  "name": "lavinmq-nodejs-example",
+  "version": "1.0.0",
+  "description": "Node.js producer and consumer for LavinMQ",
+  "main": "producer.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "lavinmq",
+    "rabbitmq",
+    "amqp"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "amqplib": "^0.10.3"
+  }
+}
