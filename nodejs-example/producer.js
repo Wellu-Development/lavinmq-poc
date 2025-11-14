@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 
+require('dotenv').config(); // Load environment variables from .env file
+
 const amqp = require('amqplib');
 
 // Get connection details from environment variables with defaults
 const lavinmqUser = process.env.LAVINMQ_USER || 'user';
 const lavinmqPass = process.env.LAVINMQ_PASS || 'password';
 const lavinmqQueue = process.env.LAVINMQ_QUEUE || 'task_queue';
-const amqpUrl = `amqp://${lavinmqUser}:${lavinmqPass}@localhost`;
+const lavinmqHost = process.env.LAVINMQ_HOST || "localhost";
+const amqpUrl = `amqp://${lavinmqUser}:${lavinmqPass}@${lavinmqHost}:5672/${lavinmqUser}`;
 
 async function main() {
   let connection;
