@@ -28,12 +28,13 @@ print(f" [*] Waiting for logs from stream '{stream_name}'. To exit press CTRL+C"
 def callback(ch, method, properties, body):
     """Callback function to process messages from the stream."""
     print(f" [x] Received {body.decode()}")
+    ch.basic_ack(delivery_tag=method.delivery_tag)
 
 # Set up the consumer to read from the beginning of the stream
 channel.basic_consume(
     queue=stream_name,
     on_message_callback=callback,
-    auto_ack=True, # Streams do not require manual acks in the same way
+    auto_ack=False, # Streams do not require manual acks in the same way
     arguments={'x-stream-offset': 'first'} # Start from the beginning
 )
 
