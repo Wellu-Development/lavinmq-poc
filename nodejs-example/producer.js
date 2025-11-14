@@ -4,11 +4,12 @@ require('dotenv').config(); // Load environment variables from .env file
 
 const amqp = require('amqplib');
 
-// Get connection details from environment variables with defaults
+// Get connection details from environment variables
 const lavinmqUser = process.env.LAVINMQ_USER || 'user';
 const lavinmqPass = process.env.LAVINMQ_PASS || 'password';
 const lavinmqQueue = process.env.LAVINMQ_QUEUE || 'task_queue';
 const lavinmqHost = process.env.LAVINMQ_HOST || "localhost";
+const deadLetterExchange = process.env.LAVINMQ_DEAD_LETTER_EXCHANGE || "dead_letter_exchange";
 const amqpUrl = `amqp://${lavinmqUser}:${lavinmqPass}@${lavinmqHost}:5672/${lavinmqUser}`;
 
 async function main() {
@@ -20,9 +21,12 @@ async function main() {
 
     const msg = process.argv.slice(2).join(' ') || "Hello World!";
 
-    // Assert a durable queue
+    // Assert the queue with dead-lettering enabled to ensure it matches the consumer's declaration
     await channel.assertQueue(lavinmqQueue, {
-      durable: true
+      durable: true,
+      arguments: {
+        'x-dead-letter-exchange': deadLetterExchange
+      }
     });
 
     // Publish the message

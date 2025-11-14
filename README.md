@@ -1,157 +1,159 @@
-# LavinMQ Producer/Consumer POC (Prueba de Concepto)
+# LavinMQ Producer/Consumer POC
 
-Este proyecto proporciona una Prueba de Concepto (POC) para usar LavinMQ (una alternativa a RabbitMQ) para dos patrones de mensajería comunes:
+This project provides a Proof of Concept (POC) for using LavinMQ (a RabbitMQ alternative) for two common messaging patterns:
+1.  **Classic Queues:** A reliable, work-distribution pattern using Producers and Consumers.
+2.  **Streams:** A pattern for high-throughput, append-only logs, ideal for real-time data feeds.
 
-1.  **Colas Clásicas:** Un patrón confiable de distribución de trabajo usando Productores y Consumidores.
-2.  **Streams (Flujos):** Un patrón para registros de solo-añadir (append-only) de alto rendimiento, ideal para flujos de datos en tiempo real.
+Examples are provided in both Python and Node.js, and all configuration is managed via a `.env` file.
 
-Se proporcionan ejemplos en Python y Node.js, y toda la configuración se gestiona a través de un archivo `.env`.
+## 1. The "Why": Benefits of a Message-Driven Architecture
 
-## 1. El "Porqué": Beneficios de una Arquitectura Dirigida por Mensajes
+Adopting a message queue architecture offers significant advantages over traditional, direct API calls, especially when integrating critical systems. It provides:
 
-Adoptar una arquitectura de colas de mensajes ofrece ventajas significativas sobre las llamadas a API directas y tradicionales, especialmente al integrar sistemas críticos. Proporciona:
+*   **Guaranteed Processing and Data Integrity:** Once a message (like a sales order or inventory update) is accepted by the queue, it's safely stored until the receiving system can successfully process it. This "guaranteed delivery" eliminates the risk of losing critical data if the destination system is temporarily offline for maintenance or an unexpected restart. An order is only removed from the queue after the consumer confirms it has been processed successfully.
 
-- **Procesamiento Garantizado e Integridad de Datos:** Una vez que un mensaje (como una orden de venta o una actualización de inventario) es aceptado por la cola, se almacena de forma segura hasta que el sistema receptor pueda procesarlo con éxito. Esta "entrega garantizada" elimina el riesgo de perder datos críticos si el sistema de destino está temporalmente fuera de línea por mantenimiento o un reinicio inesperado. Una orden solo se elimina de la cola después de que el consumidor confirma que ha sido procesada con éxito.
+*   **Enhanced System Resilience and Decoupling:** The queue acts as a crucial buffer. During high-volume periods, it absorbs traffic spikes, preventing the destination system from becoming overloaded. This ensures stable, predictable performance and avoids system-wide slowdowns or crashes. The sending system doesn't need to know if the receiving system is online, busy, or undergoing an update. This allows development teams to deploy and maintain their respective systems independently, drastically reducing the risk of one system breaking another.
 
-- **Resiliencia del Sistema y Desacoplamiento Mejorados:** La cola actúa como un búfer crucial. Durante los períodos de alto volumen, absorbe los picos de tráfico, evitando que el sistema de destino se sobrecargue. Esto asegura un rendimiento estable y predecible y evita ralentizaciones o caídas en todo el sistema. El sistema emisor no necesita saber si el sistema receptor está en línea, ocupado o en medio de una actualización. Esto permite a los equipos de desarrollo desplegar y mantener sus respectivos sistemas de forma independiente, reduciendo drásticamente el riesgo de que un sistema rompa al otro.
+*   **Intelligent Error Handling:** If a specific message is malformed or fails to process, the message broker can automatically isolate it in a **"dead-letter queue"** for inspection. This prevents a single bad record from halting the entire data flow, ensuring that valid orders and updates continue to be processed without interruption.
 
-- **Manejo Inteligente de Errores:** Si un mensaje específico está mal formado o falla al procesarse, el message broker puede aislarlo automáticamente en una **"cola de mensajes muertos" (dead-letter queue)** para su inspección. Esto evita que un solo registro erróneo detenga todo el flujo de datos, asegurando que las órdenes y actualizaciones válidas continúen procesándose sin interrupción.
+*   **Future-Proof Scalability:** As transaction volume grows, you can increase processing power by simply adding more "consumer" instances to read from the queue in parallel. This can be done without any changes to the producing system, providing a clear and simple path to scale the architecture.
 
-- **Escalabilidad a Prueba de Futuro:** A medida que el volumen de transacciones crece, puedes aumentar la capacidad de procesamiento simplemente añadiendo más instancias "consumidoras" para leer de la cola en paralelo. Esto se puede hacer sin ningún cambio en el sistema productor, proporcionando un camino claro y sencillo para escalar la arquitectura.
+*   **Complete Traceability for Compliance and Audits:** The journey of every message can be tracked. We can log when an event was sent, when it entered the queue, and when it was processed. This creates an immutable audit trail, which is invaluable for regulatory compliance and simplifies debugging complex issues.
 
-- **Trazabilidad Completa para Cumplimiento y Auditorías:** Se puede rastrear el viaje de cada mensaje. Podemos registrar cuándo se envió un evento, cuándo entró en la cola y cuándo fue procesado. Esto crea una pista de auditoría inmutable, que es invaluable para el cumplimiento normativo y simplifica la depuración de problemas complejos.
+## 2. Setup & Prerequisites
 
-## 2. Configuración y Prerrequisitos
-
-### Crear Archivo de Configuración
-
-Este proyecto utiliza un archivo `.env` para gestionar la configuración de nombres de usuario, contraseñas y nombres de cola. Crea un archivo llamado `.env` en la raíz del proyecto con el siguiente contenido:
+### Create Configuration File
+This project uses a `.env` file to manage configuration for usernames, passwords, and queue names. Create a file named `.env` in the root of the project with the following content:
 
 ```dotenv
-# Variables de entorno para la POC de LavinMQ
+# Environment variables for LavinMQ POC
 
-# Credenciales para el broker
+# Credentials for the broker
 LAVINMQ_USER=user
 LAVINMQ_PASS=password
 LAVINMQ_HOST=localhost
 
-# Nombres de Cola y Stream
+# Queue and Stream names
 LAVINMQ_QUEUE=task_queue
 LAVINMQ_STREAM=log_stream
+LAVINMQ_DEAD_LETTER_EXCHANGE=dead_letter_exchange
+LAVINMQ_DEAD_LETTER_QUEUE=dead_letter_queue
 ```
 
-### Iniciar el Contenedor de LavinMQ
-
-Necesitas tener Docker y `docker-compose` instalados. Para iniciar el broker de LavinMQ, ejecuta el siguiente comando desde la raíz del proyecto. Cargará automáticamente las variables desde el archivo `.env`.
+### Start the LavinMQ Container
+You need Docker and `docker-compose` installed. To start the LavinMQ broker, run the following command from the root of the project. It will automatically load the variables from the `.env` file.
 
 ```bash
 docker compose up -d
 ```
 
-Esto iniciará un contenedor de LavinMQ en segundo plano.
+This will start a LavinMQ container in the background.
+*   The broker will be available on `localhost:5672`.
+*   The management UI is available at [http://localhost:15672](http://localhost:15672).
+*   **Login Credentials:** The `LAVINMQ_USER` and `LAVINMQ_PASS` from your `.env` file.
 
-- El broker estará disponible en `localhost:5672`.
-- La interfaz de usuario de gestión está disponible en [http://localhost:15672](http://localhost:15672).
-- **Credenciales de Acceso:** El `LAVINMQ_USER` y `LAVINMQ_PASS` de tu archivo `.env`.
+### Troubleshooting Authentication
 
-## 3. Caso de Uso: Colas de Trabajo Clásicas
+If you are having trouble logging in, please check the following:
 
-Este patrón demuestra cómo distribuir tareas a uno o más trabajadores. Un productor envía tareas a una cola, y un consumidor las recibe y procesa, enviando una confirmación solo cuando el trabajo está completo.
+1.  **`.env` File:** Make sure you have a `.env` file in the root of the project, and that it contains the `LAVINMQ_USER` and `LAVINMQ_PASS` variables.
+2.  **Restart Container:** If you have recently created or modified the `.env` file, you **must** restart the container for the changes to take effect. You can do this by running:
+    ```bash
+    docker compose down && docker compose up -d
+    ```
+3.  **Default Credentials:** The default credentials for this project are `user` and `password`. If you have changed them in your `.env` file, use your custom credentials.
 
-### Ejemplo en Python
+## 3. Use Case: Classic Work Queues
 
-1.  **Navega al directorio:**
+This pattern demonstrates how to distribute tasks to one or more workers. A producer sends tasks to a queue, and a consumer receives and processes them, sending an acknowledgment only when the work is complete.
 
+### Python Example
+
+1.  **Navigate to the directory:**
     ```bash
     cd python-example
     ```
 
-2.  **Crea un entorno virtual e instala las dependencias con `uv`:**
-    (Si no tienes `uv`, instálalo con `pip install uv`).
-
+2.  **Create a virtual environment and install dependencies with `uv`:**
+    (If you don't have `uv`, install it with `pip install uv`).
     ```bash
-    # Crea el entorno virtual
+    # Create the virtual environment
     uv venv
 
-    # Activa el entorno
+    # Activate the environment
     source .venv/bin/activate
 
-    # Instala las dependencias
+    # Install dependencies
     uv pip sync requirements.txt
     ```
 
-3.  **Ejecuta el consumidor:**
-    Abre una terminal y ejecuta el consumidor. Esperará mensajes.
-
+3.  **Run the consumer:**
+    Open a terminal and run the consumer. It will wait for messages.
     ```bash
     python consumer.py
     ```
 
-4.  **Ejecuta el productor:**
-    Abre una _segunda_ terminal (con el entorno virtual activado) y ejecuta el productor para enviar un mensaje.
+4.  **Run the producer:**
+    Open a *second* terminal (with the virtual environment activated) and run the producer to send a message.
     ```bash
-    python producer.py "Una tarea con... tres... puntos..."
+    python producer.py "A task with... three... dots..."
     ```
 
-### Ejemplo en Node.js
+### Node.js Example
 
-1.  **Navega al directorio:**
-
+1.  **Navigate to the directory:**
     ```bash
     cd nodejs-example
     ```
 
-2.  **Instala las dependencias:**
-
+2.  **Install dependencies:**
     ```bash
     npm install
     ```
 
-3.  **Ejecuta el consumidor:**
-    Abre una terminal y ejecuta el consumidor.
-
+3.  **Run the consumer:**
+    Open a terminal and run the consumer.
     ```bash
     node consumer.js
     ```
 
-4.  **Ejecuta el productor:**
-    Abre una _segunda_ terminal y ejecuta el productor.
+4.  **Run the producer:**
+    Open a *second* terminal and run the producer.
     ```bash
-    node producer.js "Hola desde Node.js"
+    node producer.js "Hello from Node.js"
     ```
 
-## 4. El Poder del Desacoplamiento: Comunicación Multi-Lenguaje
+## 4. The Power of Decoupling: Cross-Language Communication
 
-Este es el beneficio principal de un message broker. El productor y el consumidor no necesitan estar escritos en el mismo lenguaje.
+This is the core benefit of a message broker. The producer and consumer don't need to be written in the same language.
 
-**Escenario 1: Productor de Node.js -> Consumidor de Python**
+**Scenario 1: Node.js Producer -> Python Consumer**
 
-1.  Asegúrate de que tu consumidor de Python del directorio `python-example` esté en ejecución.
-2.  En otra terminal, navega al directorio `nodejs-example`.
-3.  Envía un mensaje usando el productor de Node.js:
+1.  Make sure your Python consumer from the `python-example` directory is running.
+2.  In another terminal, navigate to the `nodejs-example` directory.
+3.  Send a message using the Node.js producer:
     ```bash
-    node producer.js "¡Este mensaje es de Node.js!"
+    node producer.js "This message is from Node.js!"
     ```
-4.  Observa la terminal del consumidor de Python. Verás que recibe el mensaje.
+4.  Observe the Python consumer terminal. You will see it receive the message.
 
-**Escenario 2: Productor de Python -> Consumidor de Node.js**
+**Scenario 2: Python Producer -> Node.js Consumer**
 
-1.  Asegúrate de que tu consumidor de Node.js del directorio `nodejs-example` esté en ejecución.
-2.  En otra terminal, navega al directorio `python-example` (y activa su entorno virtual).
-3.  Envía un mensaje usando el productor de Python:
+1.  Make sure your Node.js consumer from the `nodejs-example` directory is running.
+2.  In another terminal, navigate to the `python-example` directory (and activate its virtual environment).
+3.  Send a message using the Python producer:
     ```bash
-    python producer.py "¡Este mensaje es de Python!"
+    python producer.py "This message is from Python!"
     ```
-4.  Observa la terminal del consumidor de Node.js. Recibirá y procesará el mensaje sin problemas.
+4.  Observe the Node.js consumer terminal. It will receive and process the message seamlessly.
 
-## 5. Caso de Uso: Streams (Flujos)
+## 5. Use Case: Streams
 
-Los streams son una estructura de registro de solo-añadir, perfecta para escenarios de alto rendimiento como el registro de logs o el seguimiento de eventos en tiempo real.
+Streams are an append-only log structure, perfect for high-throughput scenarios like logging or real-time event tracking.
 
-### Ejemplo de Stream en Python
+### Python Stream Example
 
-1.  **Navega y configura el entorno:**
-
+1.  **Navigate and set up the environment:**
     ```bash
     cd streams-example/python
     uv venv
@@ -159,96 +161,98 @@ Los streams son una estructura de registro de solo-añadir, perfecta para escena
     uv pip sync requirements.txt
     ```
 
-2.  **Ejecuta el consumidor de stream:**
-
+2.  **Run the stream consumer:**
     ```bash
     python stream_consumer.py
     ```
 
-3.  **Ejecuta el productor de stream:**
-    En una segunda terminal activada:
+3.  **Run the stream producer:**
+    In a second, activated terminal:
     ```bash
     python stream_producer.py
     ```
-    Verás aparecer mensajes de log en la terminal del consumidor en tiempo real.
+    You will see log messages appear in the consumer's terminal in real-time.
 
-### Ejemplo de Stream en Node.js
+### Node.js Stream Example
 
-1.  **Navega e instala las dependencias:**
-
+1.  **Navigate and install dependencies:**
     ```bash
     cd streams-example/nodejs
     npm install
     ```
 
-2.  **Ejecuta el consumidor de stream:**
-
+2.  **Run the stream consumer:**
     ```bash
     node stream_consumer.js
     ```
 
-3.  **Ejecuta el productor de stream:**
-    En una segunda terminal:
+3.  **Run the stream producer:**
+    In a second terminal:
     ```bash
-    node stream_producer.js
+    node producer.js
     ```
-    La terminal del consumidor comenzará a mostrar inmediatamente los mensajes de log.
+    The consumer's terminal will immediately begin showing the log messages.
 
-## 6. Ejercicios Prácticos para Entender los Beneficios
+## 6. Practical Exercises to Understand the Benefits
 
-Aquí tienes algunos ejercicios prácticos que puedes realizar para ver los beneficios de las colas de mensajes en acción.
+Here are a few practical exercises you can perform to see the benefits of message queues in action.
 
-### Ejercicio 1: Simular una Caída del Sistema (Resiliencia)
+### Exercise 1: Simulate a System Outage (Resilience)
 
-Este ejercicio demuestra que no se pierden mensajes aunque el consumidor esté fuera de línea.
+This exercise demonstrates that no messages are lost even if the consumer is offline.
 
-1.  Asegúrate de que no haya consumidores en ejecución. Detén cualquier proceso `consumer.py` o `consumer.js` que esté corriendo.
-2.  Abre una terminal y navega a `nodejs-example`.
-3.  Envía varios mensajes usando el productor:
+1.  Make sure no consumers are running. Stop any running `consumer.py` or `consumer.js` processes.
+2.  Open a terminal and navigate to `nodejs-example`.
+3.  Send several messages using the producer:
     ```bash
-    node producer.js "Orden #1"
-    node producer.js "Orden #2"
-    node producer.js "Orden #3"
+    node producer.js "Order #1"
+    node producer.js "Order #2"
+    node producer.js "Order #3"
     ```
-4.  Ve a la interfaz de gestión de LavinMQ en [http://localhost:15672](http://localhost:15672) e inicia sesión. Verás que la `task_queue` tiene 3 mensajes "Listos" esperando.
-5.  Ahora, inicia el consumidor de Python en otra terminal:
+4.  Go to the LavinMQ management UI at [http://localhost:15672](http://localhost:15672) and log in. You will see that the `task_queue` has 3 "Ready" messages waiting.
+5.  Now, start the Python consumer in another terminal:
     ```bash
     cd ../python-example
     source .venv/bin/activate
     python consumer.py
     ```
-6.  **Observa:** El consumidor comenzará inmediatamente a procesar los tres mensajes que estaban esperando en la cola. Esto demuestra que la cola guardó los datos de forma segura mientras el consumidor estaba caído.
+6.  **Observe:** The consumer will immediately start processing the three messages that were waiting in the queue. This proves that the queue held the data safely while the consumer was down.
 
-### Ejercicio 2: Escalar Consumidores (Escalabilidad)
+### Exercise 2: Scaling Out Consumers (Scalability)
 
-Este ejercicio muestra cómo se distribuye el trabajo entre múltiples trabajadores.
+This exercise shows how work is distributed among multiple workers.
 
-1.  Abre dos terminales separadas. En ambas, navega a `python-example` y activa el entorno virtual.
-2.  Ejecuta el consumidor en ambas terminales:
+1.  Open two separate terminals. In both, navigate to `python-example` and activate the virtual environment.
+2.  Run the consumer in both terminals:
     ```bash
     python consumer.py
     ```
-    Ahora tienes dos "trabajadores" escuchando la misma cola.
-3.  Abre una tercera terminal y navega a `nodejs-example`.
-4.  Envía varios mensajes con tiempos de procesamiento variables:
+    You now have two "workers" listening to the same queue.
+3.  Open a third terminal and navigate to `nodejs-example`.
+4.  Send several messages with varying processing times:
     ```bash
-    node producer.js "Una tarea rápida."
-    node producer.js "Una tarea mediana.."
-    node producer.js "Una tarea larga..."
-    node producer.js "Otra rápida."
+    node producer.js "A quick task."
+    node producer.js "A medium task.."
+    node producer.js "A long task..."
+    node producer.js "Another quick one."
     ```
-5.  **Observa:** Verás que los mensajes se distribuyen entre los dos consumidores de Python. LavinMQ envía el siguiente mensaje disponible al siguiente consumidor disponible, balanceando la carga de trabajo de manera efectiva.
+5.  **Observe:** You will see the messages being distributed between the two Python consumers. LavinMQ sends the next available message to the next available consumer, effectively load-balancing the work.
 
-### Ejercicio 3: Manejo de "Mensajes Venenosos" (Manejo de Errores)
+### Exercise 3: Handling "Poison Pills" with a Dead-Letter Queue (Error Handling)
 
-Este ejercicio simula cómo un sistema puede aislar un mensaje "malo" que causa un error, sin detener otros trabajos. (Nota: Esto requiere una configuración más avanzada de colas de mensajes muertos no incluida en esta POC básica).
+This exercise demonstrates how a "bad" message that causes an error can be automatically isolated without stopping other work.
 
-1.  **Tarea Conceptual:** Modifica el código del consumidor (`consumer.py`) para que lance una excepción si el cuerpo del mensaje contiene la palabra "error".
-2.  Modifica el productor para enviar una mezcla de mensajes buenos y malos:
+1.  Make sure a consumer is running (`consumer.py` or `consumer.js`).
+2.  Open a new terminal and navigate to the `nodejs-example` directory.
+3.  Send a mix of "good" and "bad" messages. The consumers are now programmed to reject any message containing the word "error".
     ```bash
-    node producer.js "Este es un mensaje válido"
-    node producer.js "Este mensaje contiene un error"
-    node producer.js "Este es otro mensaje válido"
+    node producer.js "This is a valid message"
+    node producer.js "This message contains an error"
+    node producer.js "This is another valid message"
     ```
-3.  **Observa:** Sin una cola de mensajes muertos, el consumidor se quedaría atascado en un bucle, fallando repetidamente en el mensaje malo y sin procesar nunca el siguiente mensaje válido.
-4.  **La Solución (Avanzado):** Con un "dead-letter exchange" configurado, después de algunos intentos fallidos, el broker movería automáticamente el mensaje "venenoso" a una cola separada para su inspección posterior, permitiendo que el consumidor continúe con los mensajes válidos.
+4.  **Observe the consumer's terminal:** You will see the consumer process the first valid message, reject the "error" message, and then immediately process the final valid message. The flow of work is not blocked by the bad message.
+5.  **Check the Dead-Letter Queue:** Go to the LavinMQ management UI at [http://localhost:15672](http://localhost:15672).
+    *   Navigate to the "Queues" tab.
+    *   You will see a new queue named `dead_letter_queue` (or whatever you configured in your `.env` file).
+    *   Click on it. You will see it contains the message: "This message contains an error".
+    *   This demonstrates that the problematic message has been safely isolated for later inspection and debugging, without affecting the main workflow.
