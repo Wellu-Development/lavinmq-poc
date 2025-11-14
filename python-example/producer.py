@@ -1,16 +1,20 @@
 import pika
 import sys
 import os
+from dotenv import load_dotenv
+
+load_dotenv() # Load environment variables from .env file
 
 # Get connection details from environment variables with defaults
 lavinmq_user = os.getenv('LAVINMQ_USER', 'user')
 lavinmq_pass = os.getenv('LAVINMQ_PASS', 'password')
 lavinmq_queue = os.getenv('LAVINMQ_QUEUE', 'task_queue')
+lavinmq_host = os.getenv('LAVINMQ_HOST') or 'localhost'
 
 # Connect to LavinMQ
 credentials = pika.PlainCredentials(lavinmq_user, lavinmq_pass)
 connection = pika.BlockingConnection(
-    pika.ConnectionParameters(host='localhost', credentials=credentials))
+    pika.ConnectionParameters(host=lavinmq_host, credentials=credentials, virtual_host=lavinmq_user))
 channel = connection.channel()
 
 # Declare a durable queue
